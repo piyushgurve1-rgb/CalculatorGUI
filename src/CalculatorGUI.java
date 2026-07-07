@@ -12,14 +12,16 @@ public class CalculatorGUI extends JFrame {
     private final DefaultListModel<String> historyModel;
     private final DecimalFormat numberFormat;
 
-    private double firstNumber;
+    private double calculationResult;
     private String operator;
+    private String expression;
     private String currentInput;
     private boolean startNewNumber;
 
     public CalculatorGUI() {
-        firstNumber = 0;
+        calculationResult = 0;
         operator = "";
+        expression = "";
         currentInput = "0";
         startNewNumber = true;
         numberFormat = new DecimalFormat("0.##########");
@@ -138,8 +140,9 @@ public class CalculatorGUI extends JFrame {
 
     private void clear() {
         display.setText("0");
-        firstNumber = 0;
+        calculationResult = 0;
         operator = "";
+        expression = "";
         currentInput = "0";
         startNewNumber = true;
     }
@@ -167,10 +170,25 @@ public class CalculatorGUI extends JFrame {
     }
 
     private void setOperator(String newOperator) {
-        firstNumber = getDisplayNumber();
+        if (operator.isEmpty()) {
+            calculationResult = getDisplayNumber();
+            expression = formatNumber(calculationResult);
+        } else if (!currentInput.isEmpty()) {
+            double nextNumber = getDisplayNumber();
+
+            if (operator.equals("/") && nextNumber == 0) {
+                JOptionPane.showMessageDialog(this, "Zero se divide nahi kar sakte.", "Error", JOptionPane.ERROR_MESSAGE);
+                clear();
+                return;
+            }
+
+            calculationResult = applyOperation(calculationResult, nextNumber);
+            expression += " " + operator + " " + formatNumber(nextNumber);
+        }
+
         operator = newOperator;
         currentInput = "";
-        display.setText(formatNumber(firstNumber) + " " + operator + " ");
+        display.setText(expression + " " + operator + " ");
         startNewNumber = true;
     }
 
@@ -183,37 +201,37 @@ public class CalculatorGUI extends JFrame {
             return;
         }
 
-        double secondNumber = getDisplayNumber();
-        double result;
+        double nextNumber = getDisplayNumber();
 
-        if (operator.equals("/") && secondNumber == 0) {
+        if (operator.equals("/") && nextNumber == 0) {
             JOptionPane.showMessageDialog(this, "Zero se divide nahi kar sakte.", "Error", JOptionPane.ERROR_MESSAGE);
             clear();
             return;
         }
 
-        switch (operator) {
-            case "+":
-                result = firstNumber + secondNumber;
-                break;
-            case "-":
-                result = firstNumber - secondNumber;
-                break;
-            case "*":
-                result = firstNumber * secondNumber;
-                break;
-            case "/":
-                result = firstNumber / secondNumber;
-                break;
-            default:
-                return;
-        }
+        double result = applyOperation(calculationResult, nextNumber);
 
-        String calculation = formatNumber(firstNumber) + " " + operator + " "
-                + formatNumber(secondNumber) + " = " + formatNumber(result);
+        String calculation = expression + " " + operator + " "
+                + formatNumber(nextNumber) + " = " + formatNumber(result);
         showResult(result);
         saveHistory(calculation);
         operator = "";
+        expression = "";
+    }
+
+    private double applyOperation(double leftNumber, double rightNumber) {
+        switch (operator) {
+            case "+":
+                return leftNumber + rightNumber;
+            case "-":
+                return leftNumber - rightNumber;
+            case "*":
+                return leftNumber * rightNumber;
+            case "/":
+                return leftNumber / rightNumber;
+            default:
+                return rightNumber;
+        }
     }
 
     private double getDisplayNumber() {
@@ -230,7 +248,7 @@ public class CalculatorGUI extends JFrame {
         if (operator.isEmpty()) {
             display.setText(currentInput);
         } else {
-            display.setText(formatNumber(firstNumber) + " " + operator + " " + currentInput);
+            display.setText(expression + " " + operator + " " + currentInput);
         }
     }
 
