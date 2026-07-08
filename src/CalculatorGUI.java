@@ -6,50 +6,42 @@ import java.io.IOException;
 import java.text.DecimalFormat;
 
 public class CalculatorGUI extends JFrame {
-    private static final String HISTORY_FILE = "calculation_history.txt";
+    private JTextField screen;
+    private final DefaultListModel<String> history;
 
-    private final JTextField display;
-    private final DefaultListModel<String> historyModel;
-    private final DecimalFormat numberFormat;
+    private double answer = 0;
+    private String sign = "";
+    private String sumText = "";
+    private String typed = "0";
+    private boolean freshNumber = true;
 
-    private double calculationResult;
-    private String operator;
-    private String expression;
-    private String currentInput;
-    private boolean startNewNumber;
+    private DecimalFormat df = new DecimalFormat("0.##########");
 
     public CalculatorGUI() {
-        calculationResult = 0;
-        operator = "";
-        expression = "";
-        currentInput = "0";
-        startNewNumber = true;
-        numberFormat = new DecimalFormat("0.##########");
-
-        setTitle("Simple Calculator");
+        setTitle("Calculator");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(620, 470);
         setMinimumSize(new Dimension(520, 390));
         setLocationRelativeTo(null);
 
-        display = new JTextField("0");
-        display.setEditable(false);
-        display.setHorizontalAlignment(JTextField.RIGHT);
-        display.setFont(new Font("Segoe UI", Font.BOLD, 32));
-        display.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        screen = new JTextField("0");
+        screen.setEditable(false);
+        screen.setHorizontalAlignment(JTextField.RIGHT);
+        screen.setFont(new Font("Segoe UI", Font.BOLD, 32));
+        screen.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
-        historyModel = new DefaultListModel<>();
-        JList<String> historyList = new JList<>(historyModel);
+        history = new DefaultListModel<>();
+        JList<String> historyList = new JList<>(history);
         historyList.setFont(new Font("Segoe UI", Font.PLAIN, 14));
 
-        JScrollPane historyScroll = new JScrollPane(historyList);
-        historyScroll.setBorder(BorderFactory.createTitledBorder("History"));
-        historyScroll.setPreferredSize(new Dimension(220, 0));
+        JScrollPane scroll = new JScrollPane(historyList);
+        scroll.setBorder(BorderFactory.createTitledBorder("History"));
+        scroll.setPreferredSize(new Dimension(220, 0));
 
-        JPanel buttonPanel = new JPanel(new GridLayout(5, 4, 8, 8));
-        buttonPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel buttons = new JPanel(new GridLayout(5, 4, 8, 8));
+        buttons.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        String[] buttons = {
+        String[] names = {
                 "C", "Back", "x^2", "/",
                 "7", "8", "9", "*",
                 "4", "5", "6", "-",
@@ -57,214 +49,192 @@ public class CalculatorGUI extends JFrame {
                 "0", ".", "=", ""
         };
 
-        for (String text : buttons) {
-            if (text.isEmpty()) {
-                buttonPanel.add(new JLabel());
+        for (int i = 0; i < names.length; i++) {
+            if (names[i].equals("")) {
+                buttons.add(new JLabel());
             } else {
-                buttonPanel.add(createButton(text));
+                buttons.add(makeButton(names[i]));
             }
         }
 
-        JPanel calculatorPanel = new JPanel(new BorderLayout(8, 8));
-        calculatorPanel.add(display, BorderLayout.NORTH);
-        calculatorPanel.add(buttonPanel, BorderLayout.CENTER);
+        JPanel leftSide = new JPanel(new BorderLayout(8, 8));
+        leftSide.add(screen, BorderLayout.NORTH);
+        leftSide.add(buttons, BorderLayout.CENTER);
 
-        add(calculatorPanel, BorderLayout.CENTER);
-        add(historyScroll, BorderLayout.EAST);
+        add(leftSide, BorderLayout.CENTER);
+        add(scroll, BorderLayout.EAST);
     }
 
-    private JButton createButton(String text) {
-        JButton button = new JButton(text);
-        button.setFont(new Font("Segoe UI", Font.BOLD, 20));
-        button.setFocusPainted(false);
-        button.addActionListener(event -> handleButtonClick(text));
-        return button;
+    private JButton makeButton(String name) {
+        JButton b = new JButton(name);
+        b.setFont(new Font("Segoe UI", Font.BOLD, 20));
+        b.setFocusPainted(false);
+        b.addActionListener(e -> buttonPressed(name));
+        return b;
     }
 
-    private void handleButtonClick(String value) {
-        if (isDigit(value)) {
-            enterDigit(value);
+    private void buttonPressed(String value) {
+        if (value.length() == 1 && Character.isDigit(value.charAt(0))) {
+            addDigit(value);
+        } else if (value.equals(".")) {
+            addPoint();
+        } else if (value.equals("C")) {
+            clearAll();
+        } else if (value.equals("Back")) {
+            removeLast();
+        } else if (value.equals("x^2")) {
+            square();
+        } else if (value.equals("=")) {
+            equalsPressed();
+        } else {
+            chooseSign(value);
+        }
+    }
+
+    private void addDigit(String digit) {
+        if (freshNumber || typed.equals("0")) {
+            typed = digit;
+            freshNumber = false;
+        } else {
+            typed = typed + digit;
+        }
+        showTypedValue();
+    }
+
+    private void addPoint() {
+        if (freshNumber) {
+            typed = "0.";
+            freshNumber = false;
+        } else if (!typed.contains(".")) {
+            typed = typed + ".";
+        }
+        showTypedValue();
+    }
+
+    private void clearAll() {
+        answer = 0;
+        sign = "";
+        sumText = "";
+        typed = "0";
+        freshNumber = true;
+        screen.setText("0");
+    }
+
+    private void removeLast() {
+        if (freshNumber) {
             return;
         }
 
-        switch (value) {
-            case ".":
-                enterDecimal();
-                break;
-            case "C":
-                clear();
-                break;
-            case "Back":
-                backspace();
-                break;
-            case "x^2":
-                square();
-                break;
-            case "+":
-            case "-":
-            case "*":
-            case "/":
-                setOperator(value);
-                break;
-            case "=":
-                calculate();
-                break;
-            default:
-                break;
-        }
-    }
-
-    private boolean isDigit(String value) {
-        return value.length() == 1 && Character.isDigit(value.charAt(0));
-    }
-
-    private void enterDigit(String digit) {
-        if (startNewNumber || currentInput.equals("0")) {
-            currentInput = digit;
-            startNewNumber = false;
+        if (typed.length() == 1) {
+            typed = "0";
+            freshNumber = true;
         } else {
-            currentInput += digit;
+            typed = typed.substring(0, typed.length() - 1);
         }
-        updateDisplay();
-    }
-
-    private void enterDecimal() {
-        if (startNewNumber) {
-            currentInput = "0.";
-            startNewNumber = false;
-        } else if (!currentInput.contains(".")) {
-            currentInput += ".";
-        }
-        updateDisplay();
-    }
-
-    private void clear() {
-        display.setText("0");
-        calculationResult = 0;
-        operator = "";
-        expression = "";
-        currentInput = "0";
-        startNewNumber = true;
-    }
-
-    private void backspace() {
-        if (startNewNumber) {
-            return;
-        }
-
-        if (currentInput.length() <= 1) {
-            currentInput = "0";
-            startNewNumber = true;
-        } else {
-            currentInput = currentInput.substring(0, currentInput.length() - 1);
-        }
-        updateDisplay();
+        showTypedValue();
     }
 
     private void square() {
-        double number = getDisplayNumber();
-        double result = number * number;
-        String calculation = formatNumber(number) + "^2 = " + formatNumber(result);
-        showResult(result);
-        saveHistory(calculation);
+        double n = getNumber();
+        double result = n * n;
+        String line = format(n) + "^2 = " + format(result);
+
+        putAnswer(result);
+        addHistory(line);
     }
 
-    private void setOperator(String newOperator) {
-        if (operator.isEmpty()) {
-            calculationResult = getDisplayNumber();
-            expression = formatNumber(calculationResult);
-        } else if (!currentInput.isEmpty()) {
-            double nextNumber = getDisplayNumber();
+    private void chooseSign(String newSign) {
+        if (sign.equals("")) {
+            answer = getNumber();
+            sumText = format(answer);
+        } else if (!typed.equals("")) {
+            double n = getNumber();
 
-            if (operator.equals("/") && nextNumber == 0) {
+            if (sign.equals("/") && n == 0) {
                 JOptionPane.showMessageDialog(this, "Zero se divide nahi kar sakte.", "Error", JOptionPane.ERROR_MESSAGE);
-                clear();
+                clearAll();
                 return;
             }
 
-            calculationResult = applyOperation(calculationResult, nextNumber);
-            expression += " " + operator + " " + formatNumber(nextNumber);
+            answer = calculate(answer, n);
+            sumText = sumText + " " + sign + " " + format(n);
         }
 
-        operator = newOperator;
-        currentInput = "";
-        display.setText(expression + " " + operator + " ");
-        startNewNumber = true;
+        sign = newSign;
+        typed = "";
+        freshNumber = true;
+        screen.setText(sumText + " " + sign + " ");
     }
 
-    private void calculate() {
-        if (operator.isEmpty()) {
+    private void equalsPressed() {
+        if (sign.equals("") || typed.equals("")) {
             return;
         }
 
-        if (currentInput.isEmpty()) {
-            return;
-        }
+        double n = getNumber();
 
-        double nextNumber = getDisplayNumber();
-
-        if (operator.equals("/") && nextNumber == 0) {
+        if (sign.equals("/") && n == 0) {
             JOptionPane.showMessageDialog(this, "Zero se divide nahi kar sakte.", "Error", JOptionPane.ERROR_MESSAGE);
-            clear();
+            clearAll();
             return;
         }
 
-        double result = applyOperation(calculationResult, nextNumber);
+        double result = calculate(answer, n);
+        String line = sumText + " " + sign + " " + format(n) + " = " + format(result);
 
-        String calculation = expression + " " + operator + " "
-                + formatNumber(nextNumber) + " = " + formatNumber(result);
-        showResult(result);
-        saveHistory(calculation);
-        operator = "";
-        expression = "";
+        putAnswer(result);
+        addHistory(line);
+        sign = "";
+        sumText = "";
     }
 
-    private double applyOperation(double leftNumber, double rightNumber) {
-        switch (operator) {
-            case "+":
-                return leftNumber + rightNumber;
-            case "-":
-                return leftNumber - rightNumber;
-            case "*":
-                return leftNumber * rightNumber;
-            case "/":
-                return leftNumber / rightNumber;
-            default:
-                return rightNumber;
+    private double calculate(double a, double b) {
+        if (sign.equals("+")) {
+            return a + b;
         }
+        if (sign.equals("-")) {
+            return a - b;
+        }
+        if (sign.equals("*")) {
+            return a * b;
+        }
+        if (sign.equals("/")) {
+            return a / b;
+        }
+        return b;
     }
 
-    private double getDisplayNumber() {
-        return Double.parseDouble(currentInput);
+    private double getNumber() {
+        return Double.parseDouble(typed);
     }
 
-    private void showResult(double result) {
-        currentInput = formatNumber(result);
-        display.setText(currentInput);
-        startNewNumber = true;
+    private void putAnswer(double result) {
+        typed = format(result);
+        screen.setText(typed);
+        freshNumber = true;
     }
 
-    private void updateDisplay() {
-        if (operator.isEmpty()) {
-            display.setText(currentInput);
+    private void showTypedValue() {
+        if (sign.equals("")) {
+            screen.setText(typed);
         } else {
-            display.setText(expression + " " + operator + " " + currentInput);
+            screen.setText(sumText + " " + sign + " " + typed);
         }
     }
 
-    private String formatNumber(double number) {
-        return numberFormat.format(number);
+    private String format(double n) {
+        return df.format(n);
     }
 
-    private void saveHistory(String calculation) {
-        historyModel.addElement(calculation);
+    private void addHistory(String line) {
+        history.addElement(line);
 
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(HISTORY_FILE, true))) {
-            writer.write(calculation);
-            writer.newLine();
-        } catch (IOException ex) {
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter("calculation_history.txt", true))) {
+            bw.write(line);
+            bw.newLine();
+        } catch (IOException e) {
             JOptionPane.showMessageDialog(this,
-                    "History file save nahi ho paayi: " + ex.getMessage(),
+                    "History file save nahi ho paayi: " + e.getMessage(),
                     "File Error",
                     JOptionPane.ERROR_MESSAGE);
         }
@@ -272,8 +242,8 @@ public class CalculatorGUI extends JFrame {
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            CalculatorGUI calculator = new CalculatorGUI();
-            calculator.setVisible(true);
+            CalculatorGUI c = new CalculatorGUI();
+            c.setVisible(true);
         });
     }
 }
